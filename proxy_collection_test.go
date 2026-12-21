@@ -118,3 +118,60 @@ func TestAddAndRemoveProxyFromCollection(t *testing.T) {
 		}
 	})
 }
+
+func TestAddOrReplaceFailedBindKeepsConnections(t *testing.T) {
+	WithTCPProxy(t, func(conn net.Conn, response chan []byte, original *toxiproxy.Proxy) {
+		collection := toxiproxy.NewProxyCollection()
+		if err := collection.Add(original, false); err != nil {
+			t.Fatal(err)
+		}
+		busy, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer busy.Close()
+
+		replacement := NewTestProxy(original.Name, original.Upstream)
+		replacement.Listen = busy.Addr().String()
+		if _, err := collection.AddOrReplace(replacement, true); err == nil {
+			t.Fatal("expected bind failure")
+		}
+		got, err := collection.Get(original.Name)
+		if err != nil || got != original || !original.Enabled {
+			t.Fatal("failed replacement took the original proxy offline")
+		}
+
+		msg := []byte("still connected")
+		if _, err := conn.Write(msg); err != nil {
+			t.Fatal(err)
+		}
+		conn.Close()
+		if !bytes.Equal(<-response, msg) {
+			t.Error("original connection did not survive the failed replacement")
+		}
+	})
+}
+
+func TestAddOrReplaceRunningProxy(t *testing.T) {
+	for _, samePort := range []bool{true, false} {
+		collection := toxiproxy.NewProxyCollection()
+		original := NewTestProxy("test", "localhost:20000")
+		if err := collection.Add(original, true); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(original.Stop)
+
+		replacement := NewTestProxy(original.Name, "localhost:20001")
+		if samePort {
+			replacement.Listen = original.Listen
+		}
+		got, err := collection.AddOrReplace(replacement, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(replacement.Stop)
+		if got != replacement || !replacement.Enabled || original.Enabled {
+			t.Errorf("expected only the replacement to be running (same port: %v)", samePort)
+		}
+	}
+}

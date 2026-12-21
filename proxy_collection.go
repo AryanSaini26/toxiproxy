@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"sync"
 )
 
@@ -48,6 +49,9 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 	defer collection.Unlock()
 
 	if existing, exists := collection.proxies[proxy.Name]; exists {
+		existing.Lock()
+		defer existing.Unlock()
+
 		differs, err := existing.Differs(proxy)
 		if err != nil {
 			return nil, err
@@ -56,7 +60,19 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 		if !differs {
 			return existing, nil
 		}
-		existing.Stop()
+		// A different port can be bound before taking the old proxy down.
+		// If the bind fails, its listener and active connections stay intact.
+		if start && existing.Enabled {
+			_, oldPort, _ := net.SplitHostPort(existing.Listen)
+			_, newPort, _ := net.SplitHostPort(proxy.Listen)
+			if oldPort != newPort {
+				if err := proxy.Start(); err != nil {
+					return nil, err
+				}
+				start = false
+			}
+		}
+		stop(existing)
 	}
 
 	if start {

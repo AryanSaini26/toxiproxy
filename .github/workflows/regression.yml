@@ -1,0 +1,48 @@
+name: Regression and full suite
+on: [push]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+      - name: Reproduce on upstream
+        run: |
+          git checkout b8b62b6238c22ec86e944a25bdeb4bda05534011 -- proxy_collection.go
+          if go test -run '^TestAddOrReplace' -count=1 . >/tmp/before 2>&1; then cat /tmp/before; exit 1; fi
+          tail -40 /tmp/before
+          grep -E '^--- FAIL: TestAddOrReplace' /tmp/before
+      - name: Verify fix and repeat under race detector
+        if: always()
+        run: |
+          git checkout HEAD -- proxy_collection.go
+          go test -race -run '^TestAddOrReplace' -count=30 .
+      - name: Formatting and vet
+        if: always()
+        run: |
+          gofmt -d proxy_collection.go proxy_collection_test.go
+          test -z "$(gofmt -l proxy_collection.go proxy_collection_test.go)"
+          go vet ./...
+      - name: Full tests
+        if: always()
+        run: go test -count=1 ./...
+      - name: Race tests
+        if: always()
+        run: go test -race -count=1 ./...
+      - name: Build and run CLI and Hazelcast end-to-end tests
+        if: always()
+        run: |
+          git tag --list | tail
+          make test-e2e >/tmp/e2e 2>&1 || { tail -50 /tmp/e2e; exit 1; }
+          tail -12 /tmp/e2e
+      - name: Benchmarks
+        if: always()
+        run: make bench > /tmp/bench 2>&1 && tail -18 /tmp/bench || { tail -25 /tmp/bench; exit 1; }
