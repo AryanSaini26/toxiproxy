@@ -20,6 +20,12 @@ jobs:
           if go test -run '^TestAddOrReplace' -count=1 . >/tmp/before 2>&1; then cat /tmp/before; exit 1; fi
           tail -40 /tmp/before
           grep -E '^--- FAIL: TestAddOrReplace' /tmp/before
+      - name: Check the initial patch for recursive locking
+        run: |
+          git checkout d12eb365d319f308b25077411a74fc536b2ea92c -- proxy_collection.go
+          if go test -timeout 5s -run '^TestAddOrReplaceStartsSameProxy' . >/tmp/locking 2>&1; then cat /tmp/locking; exit 1; fi
+          grep -E 'panic: test timed out' /tmp/locking
+          grep -A 5 'sync.Mutex.Lock\|sync.(\*Mutex).Lock' /tmp/locking || tail -30 /tmp/locking
       - name: Verify fix and repeat under race detector
         if: always()
         run: |

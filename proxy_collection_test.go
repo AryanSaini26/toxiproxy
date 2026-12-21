@@ -182,3 +182,21 @@ func TestAddOrReplaceRunningProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestAddOrReplaceStartsSameProxyWithUnresolvedPort(t *testing.T) {
+	collection := toxiproxy.NewProxyCollection()
+	proxy := NewTestProxy("test", "localhost:20000")
+	proxy.Listen = "127.0.0.1:00"
+	if err := collection.Add(proxy, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(proxy.Stop)
+
+	got, err := collection.AddOrReplace(proxy, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != proxy || !proxy.Enabled {
+		t.Fatal("expected the original proxy to start")
+	}
+}

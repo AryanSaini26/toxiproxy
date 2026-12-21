@@ -51,9 +51,9 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 
 	if existing, exists := collection.proxies[proxy.Name]; exists {
 		existing.Lock()
-		defer existing.Unlock()
-
 		differs, err := existing.Differs(proxy)
+		enabled, listen := existing.Enabled, existing.Listen
+		existing.Unlock()
 		if err != nil {
 			return nil, err
 		}
@@ -63,8 +63,8 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 		}
 		// A different port can be bound before taking the old proxy down.
 		// If the bind fails, its listener and active connections stay intact.
-		if start && existing.Enabled {
-			_, oldPort, _ := net.SplitHostPort(existing.Listen)
+		if start && enabled {
+			_, oldPort, _ := net.SplitHostPort(listen)
 			_, newPort, _ := net.SplitHostPort(proxy.Listen)
 			// Differs has validated the address. Normalize service names
 			// and zero-padded ports before comparing with the bound port.
@@ -76,7 +76,7 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 				start = false
 			}
 		}
-		stop(existing)
+		existing.Stop()
 	}
 
 	if start {
