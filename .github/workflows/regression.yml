@@ -48,7 +48,7 @@ jobs:
         run: |
           git fetch --quiet https://github.com/Shopify/toxiproxy.git 'refs/tags/v*:refs/tags/v*'
           git describe --tags --abbrev=0
-          make test-e2e >/tmp/e2e 2>&1 || { tail -50 /tmp/e2e; exit 1; }
+          make test-e2e >/tmp/e2e 2>&1 || { grep -v '^\[toxiproxy\]' /tmp/e2e | tail -100; exit 1; }
           tail -12 /tmp/e2e
       - name: Benchmarks
         if: always()
