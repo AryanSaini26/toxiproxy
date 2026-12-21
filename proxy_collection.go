@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 )
 
@@ -65,7 +66,10 @@ func (collection *ProxyCollection) AddOrReplace(proxy *Proxy, start bool) (*Prox
 		if start && existing.Enabled {
 			_, oldPort, _ := net.SplitHostPort(existing.Listen)
 			_, newPort, _ := net.SplitHostPort(proxy.Listen)
-			if oldPort != newPort {
+			// Differs has validated the address. Normalize service names
+			// and zero-padded ports before comparing with the bound port.
+			port, err := net.LookupPort("tcp", newPort)
+			if err == nil && oldPort != strconv.Itoa(port) {
 				if err := proxy.Start(); err != nil {
 					return nil, err
 				}

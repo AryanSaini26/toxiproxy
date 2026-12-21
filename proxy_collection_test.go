@@ -153,7 +153,7 @@ func TestAddOrReplaceFailedBindKeepsConnections(t *testing.T) {
 }
 
 func TestAddOrReplaceRunningProxy(t *testing.T) {
-	for _, samePort := range []bool{true, false} {
+	for _, mode := range []string{"same", "padded", "different"} {
 		collection := toxiproxy.NewProxyCollection()
 		original := NewTestProxy("test", "localhost:20000")
 		if err := collection.Add(original, true); err != nil {
@@ -162,8 +162,15 @@ func TestAddOrReplaceRunningProxy(t *testing.T) {
 		t.Cleanup(original.Stop)
 
 		replacement := NewTestProxy(original.Name, "localhost:20001")
-		if samePort {
+		switch mode {
+		case "same":
 			replacement.Listen = original.Listen
+		case "padded":
+			host, port, err := net.SplitHostPort(original.Listen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			replacement.Listen = net.JoinHostPort(host, "0"+port)
 		}
 		got, err := collection.AddOrReplace(replacement, true)
 		if err != nil {
@@ -171,7 +178,7 @@ func TestAddOrReplaceRunningProxy(t *testing.T) {
 		}
 		t.Cleanup(replacement.Stop)
 		if got != replacement || !replacement.Enabled || original.Enabled {
-			t.Errorf("expected only the replacement to be running (same port: %v)", samePort)
+			t.Errorf("expected only the replacement to be running (%s port)", mode)
 		}
 	}
 }
