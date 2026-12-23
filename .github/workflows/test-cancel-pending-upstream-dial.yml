@@ -1,0 +1,60 @@
+---
+
+name: Verify proxy shutdown
+on:
+  push:
+    branches: [test-cancel-pending-upstream-dial]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        go: ["1.27.x"]
+    name: go ${{ matrix.go }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: ${{ matrix.go }}
+          check-latest: true
+          cache: true
+
+      - name: Reproduce blocked shutdown with a controllable zero-value dialer
+        run: |
+          git restore --source=b8b62b6238c22ec86e944a25bdeb4bda05534011 -- proxy.go
+          sed -i '/listener net.Listener/a\  dialer net.Dialer' proxy.go
+          sed -i 's/net.Dial("tcp", proxy.Upstream)/proxy.dialer.Dial("tcp", proxy.Upstream)/' proxy.go
+          if go test -run '^TestStopCancelsUpstreamDial
+        run: make test
+
+      - name: benchmarks
+        run: make bench
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: true
+
+      - name: E2E tests
+        run: |
+          git fetch --tags https://github.com/Shopify/toxiproxy.git main
+          make test-e2e
+
